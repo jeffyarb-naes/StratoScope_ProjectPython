@@ -1,0 +1,642 @@
+import "./index.css";
+import { useEffect, useRef, useState } from "react";
+import SiteModal from "./components/SiteModal";
+
+function Sidebar() {
+  return (
+    <aside className="sidebar">
+      <div className="brand-kicker">NAES</div>
+      <div className="brand-title">StratoSight Scope</div>
+      <div className="brand-subtitle">RGB + Thermal inspection workspace</div>
+
+      <nav className="nav">
+        <button className="nav-button active">Sites</button>
+        <button className="nav-button">Images</button>
+        <button className="nav-button">Canvas</button>
+        <button className="nav-button">Reports</button>
+      </nav>
+    </aside>
+  );
+}
+
+function Topbar({ onCreateSite }) {
+  return (
+    <header className="topbar">
+      <div>
+        <div className="topbar-label">Inspection Workflow</div>
+        <div className="topbar-title">Site Workspace</div>
+      </div>
+
+      <button className="primary-button" onClick={onCreateSite}>
+        New Site
+      </button>
+    </header>
+  );
+}
+
+function SiteList({ sites, activeSiteId, setActiveSiteId, onEditSite, onDeleteSite }) {
+  return (
+    <section className="card">
+      <h2 className="card-title">Inspection Sites</h2>
+      <p className="card-copy">
+        Select a site, then upload RGB and thermal inspection imagery.
+      </p>
+
+      <div className="site-list">
+        {sites.map((site) => (
+          <div
+            key={site.id}
+            className={activeSiteId === site.id ? "site-row active-site" : "site-row"}
+            onClick={() => setActiveSiteId(site.id)}
+          >
+            <div>
+              <div className="site-name">{site.name}</div>
+              <div className="site-location">{site.location}</div>
+              {activeSiteId === site.id && (
+                <div className="active-site-marker">
+                  <span className="active-site-marker-dot" />
+                  Active Workspace
+                </div>
+              )}
+            </div>
+
+            <div className="site-meta">
+              <div>
+                <div className="meta-number">{site.images.length}</div>
+                <div className="meta-label">Images</div>
+              </div>
+              <div className="pill">{site.status}</div>
+
+              <div className="site-row-actions">
+                <button
+                  type="button"
+                  className="small-action-button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEditSite(site);
+                  }}
+                >
+                  Edit
+                </button>
+
+                <button
+                  type="button"
+                  className="small-action-button danger"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDeleteSite(site.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ImageGallery({ site, onImagesChange, onPreviewImage }) {
+  const [dragActive, setDragActive] = useState(false);
+  const inputRef = useRef(null);
+
+  
+  function handleDrag(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files) {
+      addFiles(e.dataTransfer.files);
+    }
+  }
+
+function addFiles(fileList) {
+    const files = Array.from(fileList || []).filter((file) =>
+      file.type.startsWith("image/")
+    );
+
+    if (files.length === 0) return;
+
+    const newImages = files.map((file) => ({
+      id: `${Date.now()}-${Math.random()}`,
+      name: file.name,
+      type: "RGB",
+      url: URL.createObjectURL(file),
+      x: Math.random() * 200 - 100,
+      y: Math.random() * 200 - 100,
+      onCanvas: false,
+    }));
+
+    onImagesChange([...site.images, ...newImages]);
+  }
+
+  function toggleImageType(imageId) {
+    const nextImages = site.images.map((image) =>
+      image.id === imageId
+        ? { ...image, type: image.type === "RGB" ? "Thermal" : "RGB" }
+        : image
+    );
+
+    onImagesChange(nextImages);
+  }
+
+  function addImageToCanvas(imageId) {
+    const nextImages = site.images.map((image, index) =>
+      image.id === imageId
+        ? {
+            ...image,
+            onCanvas: true,
+            x: image.x ?? ((index % 3) * 260 - 360),
+            y: image.y ?? (Math.floor(index / 3) * 190 - 130),
+          }
+        : image
+    );
+
+    onImagesChange(nextImages);
+  }
+
+  function deleteImage(imageId) {
+    const nextImages = site.images.filter((image) => image.id !== imageId);
+    onImagesChange(nextImages);
+  }
+
+  return (
+    <section className="card">
+      <h2 className="card-title">Image Gallery</h2>
+      <p className="card-copy">
+        Upload inspection images for <strong>{site.name}</strong>. Toggle each image between RGB and Thermal.
+      </p>
+
+      <div
+        className={dragActive ? "upload-zone drag-active" : "upload-zone"}
+        onClick={() => inputRef.current?.click()}
+        onDragEnter={handleDrag}
+        onDragOver={handleDrag}
+        onDragLeave={handleDrag}
+        onDrop={handleDrop}
+      >
+        <div className="upload-title">Upload RGB / Thermal Images</div>
+        <div className="upload-sub">Click to select multiple image files from your Mac.</div>
+      </div>
+
+      <input
+        ref={inputRef}
+        hidden
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(event) => addFiles(event.target.files)}
+      />
+
+      {site.images.length === 0 ? (
+        <div className="empty-gallery">
+          No images uploaded yet. Add RGB and thermal files here before building the canvas view.
+        </div>
+      ) : (
+        <div className="thumb-grid">
+          {site.images.map((image) => (
+            <div
+              className="thumb-card"
+              key={image.id}
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData("text/plain", image.id);
+                event.dataTransfer.effectAllowed = "copy";
+              }}
+            >
+              <img src={image.url} alt={image.name} onClick={() => onPreviewImage(image)} />
+
+              <div className="thumb-footer">
+                <div className="thumb-name" title={image.name}>
+                  {image.name}
+                </div>
+
+                <div className="thumb-actions">
+                  <button
+                    className="tag-button"
+                    type="button"
+                    onClick={() => toggleImageType(image.id)}
+                  >
+                    {image.type}
+                  </button>
+
+                  <button
+                    className="add-canvas-button"
+                    type="button"
+                    onClick={() => addImageToCanvas(image.id)}
+                  >
+                    {image.onCanvas ? "On Canvas" : "Add"}
+                  </button>
+
+                  <button
+                    className="delete-image-button"
+                    type="button"
+                    onClick={() => deleteImage(image.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CanvasView({ site, onImagesMove }) {
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panStart, setPanStart] = useState(null);
+  const [dragImage, setDragImage] = useState(null);
+  const [layer, setLayer] = useState("All");
+
+  const canvasImages = site.images.filter((image) => image.onCanvas);
+
+  const visibleImages = canvasImages.filter((image) => {
+    if (layer === "All") return true;
+    return image.type === layer;
+  });
+
+  const rgbCount = site.images.filter((image) => image.type === "RGB").length;
+  const thermalCount = site.images.filter((image) => image.type === "Thermal").length;
+
+  function zoomIn() {
+    setZoom((value) => Math.min(2.5, Number((value + 0.15).toFixed(2))));
+  }
+
+  function zoomOut() {
+    setZoom((value) => Math.max(0.45, Number((value - 0.15).toFixed(2))));
+  }
+
+  function resetCanvas() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  function startCanvasPan(event) {
+    if (event.target.closest(".canvas-image-card")) return;
+
+    setPanStart({
+      mouseX: event.clientX,
+      mouseY: event.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    });
+  }
+
+  function startImageDrag(event, image) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+
+    setDragImage({
+      id: image.id,
+      mouseX: event.clientX,
+      mouseY: event.clientY,
+      startX: image.x || 0,
+      startY: image.y || 0,
+    });
+  }
+
+  function movePointer(event) {
+    if (dragImage) {
+      const dx = (event.clientX - dragImage.mouseX) / zoom;
+      const dy = (event.clientY - dragImage.mouseY) / zoom;
+
+      const nextImages = site.images.map((image) =>
+        image.id === dragImage.id
+          ? {
+              ...image,
+              x: dragImage.startX + dx,
+              y: dragImage.startY + dy,
+            }
+          : image
+      );
+
+      onImagesMove(nextImages);
+      return;
+    }
+
+    if (panStart) {
+      setPan({
+        x: panStart.panX + event.clientX - panStart.mouseX,
+        y: panStart.panY + event.clientY - panStart.mouseY,
+      });
+    }
+  }
+
+  function stopPointer() {
+    setDragImage(null);
+    setPanStart(null);
+  }
+
+  function handleCanvasDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleCanvasDrop(event) {
+    event.preventDefault();
+
+    const imageId = event.dataTransfer.getData("text/plain");
+    if (!imageId) return;
+
+    const stageRect = event.currentTarget.getBoundingClientRect();
+    const dropX = (event.clientX - stageRect.left - stageRect.width / 2 - pan.x) / zoom;
+    const dropY = (event.clientY - stageRect.top - stageRect.height / 2 - pan.y) / zoom;
+
+    const nextImages = site.images.map((image) =>
+      String(image.id) === String(imageId)
+        ? {
+            ...image,
+            onCanvas: true,
+            x: dropX - 110,
+            y: dropY - 80,
+          }
+        : image
+    );
+
+    onImagesMove(nextImages);
+  }
+
+  function handleWheelZoom(event) {
+    event.preventDefault();
+
+    const direction = event.deltaY > 0 ? -1 : 1;
+    const nextZoom = Math.max(
+      0.45,
+      Math.min(2.5, Number((zoom + direction * 0.08).toFixed(2)))
+    );
+
+    setZoom(nextZoom);
+  }
+
+  return (
+    <section className="card">
+      <div className="canvas-toolbar">
+        <div>
+          <h2 className="card-title">Canvas Viewer</h2>
+          <p className="card-copy">
+            {site.images.length} uploaded, {canvasImages.length} on canvas, {rgbCount} RGB, {thermalCount} Thermal.
+          </p>
+        </div>
+
+        <div className="canvas-actions">
+          <button className={layer === "All" ? "toggle active" : "toggle"} onClick={() => setLayer("All")}>All</button>
+          <button className={layer === "RGB" ? "toggle active" : "toggle"} onClick={() => setLayer("RGB")}>RGB</button>
+          <button className={layer === "Thermal" ? "toggle active" : "toggle"} onClick={() => setLayer("Thermal")}>Thermal</button>
+          <button className="canvas-control" onClick={zoomOut}>−</button>
+          <button className="canvas-control" onClick={zoomIn}>+</button>
+          <button className="canvas-control" onClick={resetCanvas}>Reset</button>
+        </div>
+      </div>
+
+      <div
+        className="canvas-stage"
+        onPointerDown={startCanvasPan}
+        onPointerMove={movePointer}
+        onPointerUp={stopPointer}
+        onPointerCancel={stopPointer}
+        onPointerLeave={stopPointer}
+        onDragOver={handleCanvasDragOver}
+        onDrop={handleCanvasDrop}
+        onWheel={handleWheelZoom}
+      >
+        <div
+          className="canvas-layer"
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          }}
+        >
+          {visibleImages.map((image, index) => (
+            <div
+              className="canvas-image-card"
+              key={image.id}
+              style={{
+                left: `${image.x ?? ((index % 3) * 260 - 360)}px`,
+                top: `${image.y ?? (Math.floor(index / 3) * 190 - 130)}px`,
+              }}
+              onPointerDown={(event) => startImageDrag(event, image)}
+            >
+              <img src={image.url} alt={image.name} draggable="false" />
+            </div>
+          ))}
+        </div>
+
+        {visibleImages.length === 0 && (
+          <div className="canvas-empty-state">
+            <div>
+              <div className="canvas-empty-title">No Images On Canvas</div>
+              <div className="canvas-empty-subtitle">Upload images or switch layer filter.</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="canvas-status-bar">
+        <span>Layer: {layer}</span>
+        <span>Zoom: {Math.round(zoom * 100)}%</span>
+        <span>Pan: {Math.round(pan.x)}, {Math.round(pan.y)}</span>
+      </div>
+    </section>
+  );
+}
+
+
+function ImagePreviewModal({ image, onClose }) {
+  if (!image) return null;
+
+  return (
+    <div className="modal-backdrop">
+      <div className="image-preview-modal">
+        <div className="preview-header">
+          <div>
+            <div className="preview-title">{image.name}</div>
+            <div className="preview-subtitle">{image.type} inspection image</div>
+          </div>
+
+          <button className="close-button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <div className="preview-body">
+          <img src={image.url} alt={image.name} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [sites, setSites] = useState(() => {
+    const saved = localStorage.getItem("stratosight-sites-v1");
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        localStorage.removeItem("stratosight-sites-v1");
+      }
+    }
+
+    return [
+      {
+        id: 1,
+        name: "Phoenix Distribution Center",
+        location: "Phoenix, AZ",
+        status: "Ready",
+        images: [],
+      },
+      {
+        id: 2,
+        name: "Mesa Fulfillment Roof",
+        location: "Mesa, AZ",
+        status: "Draft",
+        images: [],
+      },
+    ];
+  });
+
+  const [activeSiteId, setActiveSiteId] = useState(1);
+  const [showModal, setShowModal] = useState(false);
+  const [editingSite, setEditingSite] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
+
+  useEffect(() => {
+    const safeSites = sites.map((site) => ({
+      ...site,
+      images: [],
+    }));
+
+    localStorage.setItem("stratosight-sites-v1", JSON.stringify(safeSites));
+  }, [sites]);
+
+  const activeSite = sites.find((site) => site.id === activeSiteId) || sites[0];
+
+  function updateActiveSiteImages(nextImages) {
+    setSites((prev) =>
+      prev.map((site) =>
+        site.id === activeSite.id ? { ...site, images: nextImages } : site
+      )
+    );
+  }
+
+  function saveSite(data) {
+    if (editingSite) {
+      setSites((prev) =>
+        prev.map((site) =>
+          site.id === editingSite.id
+            ? { ...site, name: data.name, location: data.location }
+            : site
+        )
+      );
+      setEditingSite(null);
+      setShowModal(false);
+      return;
+    }
+
+    const newSite = {
+      id: Date.now(),
+      name: data.name,
+      location: data.location,
+      status: "Draft",
+      images: [],
+    };
+
+    setSites((prev) => [newSite, ...prev]);
+    setActiveSiteId(newSite.id);
+    setShowModal(false);
+  }
+
+  function openEditSite(site) {
+    setEditingSite(site);
+    setShowModal(true);
+  }
+
+  function deleteSite(siteId) {
+    const confirmed = window.confirm("Delete this site workspace and its uploaded images?");
+    if (!confirmed) return;
+
+    setSites((prev) => {
+      const nextSites = prev.filter((site) => site.id !== siteId);
+      if (activeSiteId === siteId && nextSites.length > 0) {
+        setActiveSiteId(nextSites[0].id);
+      }
+      return nextSites;
+    });
+  }
+
+  return (
+    <div className="app-shell">
+      <Sidebar />
+
+      <main className="main">
+        <Topbar onCreateSite={() => {
+          setEditingSite(null);
+          setShowModal(true);
+        }} />
+
+        <div className="content">
+          <section className="hero">
+            <div className="hero-kicker">WORKFLOW TOOL</div>
+            <h1 className="hero-title">StratoSight Scope Inspection Workspace</h1>
+            <p className="hero-copy">
+              Lightweight site setup, RGB and thermal upload, image review, and canvas-based inspection workflow.
+              No AI detection, no predictive analytics, no ReliaVue logic.
+            </p>
+          </section>
+
+          <div className="workspace-grid">
+            <div className="stack">
+              <SiteList
+                sites={sites}
+                activeSiteId={activeSiteId}
+                setActiveSiteId={setActiveSiteId}
+                onEditSite={openEditSite}
+                onDeleteSite={deleteSite}
+              />
+
+              <CanvasView site={activeSite} onImagesMove={updateActiveSiteImages} />
+            </div>
+
+            <ImageGallery
+              site={activeSite}
+              onImagesChange={updateActiveSiteImages}
+              onPreviewImage={setPreviewImage}
+            />
+          </div>
+        </div>
+      </main>
+
+      {showModal && (
+        <SiteModal
+          onClose={() => setShowModal(false)}
+          initialSite={editingSite}
+          onSave={saveSite}
+        />
+      )}
+
+      {previewImage && (
+        <ImagePreviewModal
+          image={previewImage}
+          onClose={() => setPreviewImage(null)}
+        />
+      )}
+    </div>
+  );
+}
