@@ -450,10 +450,22 @@ button {
 }
 
 .thumb-grid {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 6px;
   margin-top: 16px;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
+}
+
+.thumb-grid::-webkit-scrollbar {
+  width: 8px;
+}
+
+.thumb-grid::-webkit-scrollbar-thumb {
+  background: rgba(25, 59, 104, 0.25);
+  border-radius: 999px;
 }
 
 .thumb {
