@@ -656,6 +656,20 @@ button {
   color: var(--text-primary);
 }
 
+.large-canvas-modal {
+  width: min(96vw, 1400px);
+  max-height: 92vh;
+  overflow: auto;
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.28);
+}
+
+.large-canvas-modal .canvas-stage {
+  height: 680px;
+}
+
 .gps-scale-control input {
   width: 90px;
 }

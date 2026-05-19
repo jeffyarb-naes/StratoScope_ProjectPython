@@ -324,7 +324,7 @@ onImagesChange([...site.images, ...newImages]);
   );
 }
 
-function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setOverlayPair }) {
+function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setOverlayPair, onOpenLargeCanvas }) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panStart, setPanStart] = useState(null);
@@ -821,6 +821,15 @@ function layoutImagesByGps() {
           <p className="card-copy">
             {site.images.length} uploaded, {canvasImages.length} on canvas, {rgbCount} RGB, {thermalCount} Thermal.
           </p>
+         {onOpenLargeCanvas && (
+            <button
+              className="compare-open-button"
+              type="button"
+              onClick={onOpenLargeCanvas}
+            >
+              Open Large Canvas View
+            </button>
+          )} 
         </div>
 
         <div className="canvas-actions">
@@ -1466,6 +1475,7 @@ export default function App() {
   const [previewImage, setPreviewImage] = useState(null);
   const [overlayPair, setOverlayPair] = useState(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
 
   useEffect(() => {
   async function restoreStoredImages() {
@@ -1608,6 +1618,7 @@ export default function App() {
                 onAnnotationsChange={updateActiveSiteAnnotations}
                 overlayPair={overlayPair}
                 setOverlayPair={setOverlayPair}
+                onOpenLargeCanvas={() => setCanvasOpen(true)}
               />
             </div>
 
@@ -1687,6 +1698,30 @@ export default function App() {
           overlayPair={overlayPair}
           onClose={() => setComparisonOpen(false)}
         />
+      )}
+      {canvasOpen && (
+        <div className="modal-backdrop">
+          <div className="large-canvas-modal">
+            <div className="preview-header">
+              <div>
+                <div className="preview-title">Large Canvas View</div>
+                <div className="preview-subtitle">GPS layout, thermal opacity, annotations, and anomaly drawing</div>
+              </div>
+
+              <button className="close-button" onClick={() => setCanvasOpen(false)}>
+                Close
+              </button>
+            </div>
+
+            <CanvasView
+              site={activeSite}
+              onImagesMove={updateActiveSiteImages}
+              onAnnotationsChange={updateActiveSiteAnnotations}
+              overlayPair={overlayPair}
+              setOverlayPair={setOverlayPair}
+            />
+          </div>
+        </div>
       )}
     </div>
   );
