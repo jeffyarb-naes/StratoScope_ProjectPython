@@ -742,7 +742,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     return (
       <svg className="freehand-layer" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
         {drawings.map((drawing) => (
-          <polyline
+          <polygon
             key={drawing.id}
             className={`freehand-path severity-${String(drawing.severity || "Medium").toLowerCase()}`}
             points={pointString(drawing.points)}
@@ -1085,6 +1085,21 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                     </div>
                     <div className="annotation-row-image">
                       {linkedImage ? `Image: ${linkedImage.name}` : "Unlinked annotation"}
+                    </div>
+                    <div className="annotation-row-actions">
+                      <span
+                        className="annotation-inline-action"
+                        onClick={(event) => editAnnotation(event, annotation)}
+                      >
+                        Edit
+                      </span>
+
+                      <span
+                        className="annotation-inline-action danger"
+                        onClick={(event) => deleteAnnotation(event, annotation.id)}
+                      >
+                        Delete
+                      </span>
                     </div>
                   </div>
                 </button>

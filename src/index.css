@@ -705,6 +705,27 @@ button {
   z-index: 35;
 }
 
+.annotation-row-actions {
+  margin-top: 8px;
+  display: flex;
+  gap: 10px;
+}
+
+.annotation-inline-action {
+  font-size: 11px;
+  font-weight: 950;
+  color: var(--primary-blue);
+  cursor: pointer;
+}
+
+.annotation-inline-action:hover {
+  text-decoration: underline;
+}
+
+.annotation-inline-action.danger {
+  color: #c43d3d;
+}
+
 .canvas-overlay-stack .freehand-layer {
   height: 100%;
 }
