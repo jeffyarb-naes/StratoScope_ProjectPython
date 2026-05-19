@@ -337,6 +337,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   const [annotationModal, setAnnotationModal] = useState(null);
   const [activeAnnotationId, setActiveAnnotationId] = useState(null);
   const [gpsScale, setGpsScale] = useState(1);
+  const [gpsXScale, setGpsXScale] = useState(1);
 
   const canvasImages = site.images.filter((image) => image.onCanvas);
 
@@ -741,7 +742,7 @@ function layoutImagesByGps() {
   const latRange = maxLat - minLat || 0.000001;
   const lngRange = maxLng - minLng || 0.000001;
 
-  const layoutWidth = 760 * gpsScale;
+  const layoutWidth = 760 * gpsScale * gpsXScale;
   const layoutHeight = 460 * gpsScale;
 
   const nextImages = site.images.map((image) => {
@@ -754,7 +755,7 @@ function layoutImagesByGps() {
     }
 
     const normalizedX = (image.gpsLng - minLng) / lngRange;
-    const normalizedY = (maxLat - image.gpsLat) / latRange;
+    const normalizedY = (image.gpsLat - minLat) / latRange;
 
     return {
       ...image,
@@ -841,6 +842,18 @@ function layoutImagesByGps() {
               step="0.1"
               value={gpsScale}
               onChange={(event) => setGpsScale(Number(event.target.value))}
+            />
+          </label>
+          <label className="gps-scale-control">
+            X Scale {gpsXScale.toFixed(1)}x
+
+            <input
+              type="range"
+              min="0.1"
+              max="2.5"
+              step="0.1"
+              value={gpsXScale}
+              onChange={(event) => setGpsXScale(Number(event.target.value))}
             />
           </label>
           <button
