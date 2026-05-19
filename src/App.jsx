@@ -338,7 +338,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   const [activeAnnotationId, setActiveAnnotationId] = useState(null);
   const [gpsScale, setGpsScale] = useState(1);
   const [gpsXScale, setGpsXScale] = useState(1);
-
+  const [thermalOpacity, setThermalOpacity] = useState(0.55);
   const canvasImages = site.images.filter((image) => image.onCanvas);
 
   const visibleImages = canvasImages.filter((image) => {
@@ -856,6 +856,18 @@ function layoutImagesByGps() {
               onChange={(event) => setGpsXScale(Number(event.target.value))}
             />
           </label>
+          <label className="gps-scale-control">
+            Thermal Opacity {Math.round(thermalOpacity * 100)}%
+
+            <input
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.05"
+              value={thermalOpacity}
+              onChange={(event) => setThermalOpacity(Number(event.target.value))}
+            />
+          </label>
           <button
             className={pinMode ? "canvas-control pin-mode-active" : "canvas-control"}
             onClick={() => {
@@ -904,6 +916,7 @@ function layoutImagesByGps() {
                 top: `${image.y ?? (Math.floor(index / 3) * 190 - 130)}px`,
                 width: `${image.width || 220}px`,
                 cursor: drawMode || pinMode ? "crosshair" : "move",
+                zIndex: image.type === "Thermal" ? 20 : 10,
               }}
               onPointerDown={(event) => {
                 if (drawMode) {
@@ -922,7 +935,14 @@ function layoutImagesByGps() {
               onPointerUp={finishDrawing}
               onPointerCancel={finishDrawing}
             >
-              <img src={image.url} alt={image.name} draggable="false" />
+              <img
+                src={image.url}
+                alt={image.name}
+                draggable="false"
+                style={{
+                  opacity: image.type === "Thermal" ? thermalOpacity : 1,
+                }}
+              />
 
               {renderFreehandAnnotations(image.id)}
 
