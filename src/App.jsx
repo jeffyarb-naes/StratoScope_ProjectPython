@@ -2,6 +2,48 @@ import "./index.css";
 import { useEffect, useRef, useState } from "react";
 import SiteModal from "./components/SiteModal";
 
+const IMAGE_DB_NAME = "stratosight-image-db";
+const IMAGE_STORE_NAME = "images";
+
+function openImageDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(IMAGE_DB_NAME, 1);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+        db.createObjectStore(IMAGE_STORE_NAME);
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function saveImageBlob(imageId, file) {
+  const db = await openImageDb();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+    tx.objectStore(IMAGE_STORE_NAME).put(file, imageId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadImageBlob(imageId) {
+  const db = await openImageDb();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readonly");
+    const request = tx.objectStore(IMAGE_STORE_NAME).get(imageId);
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 function Sidebar() {
   return (
     <aside className="sidebar">
@@ -124,35 +166,33 @@ function ImageGallery({ site, onImagesChange, onPreviewImage }) {
     }
   }
 
-function addFiles(fileList) {
-    const files = Array.from(fileList || []).filter((file) =>
-      file.type.startsWith("image/")
-    );
+async function addFiles(fileList) {
+  const files = Array.from(fileList || []).filter((file) =>
+  file.type.startsWith("image/")
+);
 
-    if (files.length === 0) return;
+if (files.length === 0) return;
+    const newImages = await Promise.all(
+  files.map(async (file) => {
+    const id = `${Date.now()}-${Math.random()}`;
 
-    Promise.all(
-      files.map((file) => {
-        return new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            resolve({
-              id: `${Date.now()}-${Math.random()}`,
-              name: file.name,
-              type: "RGB",
-              url: reader.result,
-              x: Math.random() * 200 - 100,
-              y: Math.random() * 200 - 100,
-              onCanvas: false,
-              width: 220,
-            });
-          };
-          reader.readAsDataURL(file);
-        });
-      })
-    ).then((newImages) => {
-      onImagesChange([...site.images, ...newImages]);
-    });
+    await saveImageBlob(id, file);
+
+    return {
+      id,
+      name: file.name,
+      type: "RGB",
+      url: URL.createObjectURL(file),
+      storedLocally: true,
+      x: Math.random() * 200 - 100,
+      y: Math.random() * 200 - 100,
+      onCanvas: false,
+      width: 220,
+    };
+  })
+);
+
+onImagesChange([...site.images, ...newImages]);
   }
 
   function toggleImageType(imageId) {
@@ -578,7 +618,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
 
   function addAnnotation(event, image = null) {
     if (!pinMode) return;
-    if (event.target.closest(".canvas-overlay-stack")) return;
+    if (!image && event.target.closest(".canvas-overlay-stack")) return;
     if (event.target.closest(".annotation-pin")) return;
     if (event.target.closest(".canvas-resize-handle")) return;
 
@@ -616,6 +656,8 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
       };
     }
 
+    console.log("ADDING PIN", nextAnnotation);
+
     setAnnotationModal({
       mode: "create",
       annotation: nextAnnotation,
@@ -651,13 +693,16 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
       <div
         className="canvas-stage"
         onPointerDown={(event) => {
+        
           if (pinMode) {
-            addAnnotation(event);
+            addAnnotation(event, image);
             return;
           }
-          startCanvasPan(event);
-        }}
-        onPointerMove={movePointer}
+
+        startImageDrag(event, image);
+}}
+        
+onPointerMove={movePointer}
         onPointerUp={stopPointer}
         onPointerCancel={stopPointer}
         onPointerLeave={stopPointer}
@@ -679,8 +724,12 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 left: `${image.x ?? ((index % 3) * 260 - 360)}px`,
                 top: `${image.y ?? (Math.floor(index / 3) * 190 - 130)}px`,
                 width: `${image.width || 220}px`,
+                cursor: pinMode ? "crosshair" : "move",
               }}
               onPointerDown={(event) => {
+                console.log("PIN MODE", pinMode);
+                event.preventDefault();
+                event.stopPropagation();
                 if (pinMode) {
                   addAnnotation(event, image);
                   return;
@@ -688,7 +737,12 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 startImageDrag(event, image);
               }}
             >
-              <img src={image.url} alt={image.name} draggable="false" />
+              <img
+                src={image.url}
+                alt={image.name}
+                draggable="false"
+                style={{ pointerEvents: "none" }}
+              />
               {(site.annotations || [])
                 .filter((annotation) => String(annotation.imageId) === String(image.id))
                 .map((annotation, idx) => (
@@ -743,18 +797,44 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
               left: `${overlayPair?.x ?? 40}px`,
               top: `${overlayPair?.y ?? 40}px`,
               width: `${overlayPair?.width ?? 320}px`,
+              pointerEvents: "auto",
             }}
-            onPointerDown={startOverlayDrag}
+            onPointerDown={(event) => {
+              if (pinMode) {
+                addAnnotation(event, overlayThermal);
+                return;
+            }
+
+            startOverlayDrag(event);
+      }}
           >
-            <img src={overlayRgb.url} alt={overlayRgb.name} draggable="false" />
+            <img src={overlayRgb.url} alt={overlayRgb.name} draggable="false" style={{ pointerEvents: "none" }} />
             <img
               className="canvas-overlay-thermal"
               src={overlayThermal.url}
               alt={overlayThermal.name}
               draggable="false"
               style={{ opacity: overlayPair?.opacity ?? 0.5 }}
+              style={{ pointerEvents: "none" }}
+              
             />
-
+            {(site.annotations || [])
+              .filter((annotation) => String(annotation.imageId) === String(overlayThermal.id))
+              .map((annotation, idx) => (
+                <div
+                  className={`annotation-pin severity-${String(annotation.severity || "Medium").toLowerCase()}`}
+                  key={annotation.id}
+                  onPointerDown={(event) => editAnnotation(event, annotation)}
+                  title="Click to edit annotation"
+                  style={{
+                    left: `${(annotation.offsetX ?? 0.5) * 100}%`,
+                    top: `${(annotation.offsetY ?? 0.5) * 100}%`,
+                  }}
+                >
+                  <span className="annotation-pin-label">{idx + 1}</span>
+                  <div className="annotation-tooltip">{annotation.note}</div>
+                </div>
+          ))}
             <button
               className="overlay-resize-handle"
               type="button"
@@ -1151,8 +1231,43 @@ export default function App() {
   const [comparisonOpen, setComparisonOpen] = useState(false);
 
   useEffect(() => {
+  async function restoreStoredImages() {
+    const restoredSites = await Promise.all(
+      sites.map(async (site) => {
+        const restoredImages = await Promise.all(
+          (site.images || []).map(async (image) => {
+            if (!image.storedLocally) return image;
+
+            const blob = await loadImageBlob(image.id);
+            if (!blob) return image;
+
+            return {
+              ...image,
+              url: URL.createObjectURL(blob),
+            };
+          })
+        );
+
+        return {
+          ...site,
+          images: restoredImages,
+        };
+      })
+    );
+
+    setSites(restoredSites);
+  }
+
+  restoreStoredImages();
+}, []);
+
+  useEffect(() => {
+  try {
     localStorage.setItem("stratosight-sites-v1", JSON.stringify(sites));
-  }, [sites]);
+  } catch (error) {
+    console.error("Failed to save sites to localStorage:", error);
+  }
+}, [sites]);
 
   const activeSite = sites.find((site) => site.id === activeSiteId) || sites[0];
 
