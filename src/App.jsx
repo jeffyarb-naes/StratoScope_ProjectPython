@@ -320,6 +320,8 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   const [resizeItem, setResizeItem] = useState(null);
   const [layer, setLayer] = useState("All");
   const [pinMode, setPinMode] = useState(false);
+  const [drawMode, setDrawMode] = useState(false);
+  const [draftDrawing, setDraftDrawing] = useState(null);
   const [annotationModal, setAnnotationModal] = useState(null);
   const [activeAnnotationId, setActiveAnnotationId] = useState(null);
 
@@ -351,7 +353,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   }
 
   function startCanvasPan(event) {
-    if (pinMode) return;
+    if (pinMode || drawMode) return;
     if (event.target.closest(".canvas-image-card")) return;
     if (event.target.closest(".canvas-overlay-stack")) return;
     if (event.target.closest(".annotation-pin")) return;
@@ -415,6 +417,8 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   }
 
   function movePointer(event) {
+    if (draftDrawing) return;
+
     if (resizeItem?.kind === "overlay") {
       const dx = (event.clientX - resizeItem.mouseX) / zoom;
       const nextWidth = Math.max(180, Math.min(900, resizeItem.startWidth + dx));
@@ -525,6 +529,70 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     setZoom(nextZoom);
   }
 
+  function getRelativePoint(event, element) {
+    const rect = element.getBoundingClientRect();
+
+    return {
+      x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+    };
+  }
+
+  function startDrawing(event, targetImage) {
+    if (!drawMode || !targetImage) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+
+    const firstPoint = getRelativePoint(event, event.currentTarget);
+
+    setDraftDrawing({
+      id: Date.now(),
+      kind: "freehand",
+      imageId: targetImage.id,
+      type: "Anomaly",
+      severity: "Medium",
+      note: "Outlined anomaly",
+      points: [firstPoint],
+    });
+  }
+
+  function continueDrawing(event) {
+    if (!draftDrawing) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const nextPoint = getRelativePoint(event, event.currentTarget);
+
+    setDraftDrawing((prev) =>
+      prev
+        ? {
+            ...prev,
+            points: [...prev.points, nextPoint],
+          }
+        : prev
+    );
+  }
+
+  function finishDrawing(event) {
+    if (!draftDrawing) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if ((draftDrawing.points || []).length < 3) {
+      setDraftDrawing(null);
+      return;
+    }
+
+    const nextAnnotations = [...(site.annotations || []), draftDrawing];
+    onAnnotationsChange(nextAnnotations);
+    setDraftDrawing(null);
+  }
+
   function updateAnnotationDraft(field, value) {
     setAnnotationModal((prev) =>
       prev
@@ -565,7 +633,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     event.preventDefault();
     event.stopPropagation();
 
-    const confirmed = window.confirm("Delete this annotation pin?");
+    const confirmed = window.confirm("Delete this annotation?");
     if (!confirmed) return;
 
     const nextAnnotations = (site.annotations || []).filter(
@@ -583,7 +651,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     setAnnotationModal({
       mode: "edit",
       annotation: {
-        type: "Observation",
+        type: annotation.kind === "freehand" ? "Anomaly" : "Observation",
         severity: "Medium",
         note: "",
         ...annotation,
@@ -597,16 +665,14 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     event.preventDefault();
     event.stopPropagation();
 
-    const rect = event.currentTarget.getBoundingClientRect();
-
-    const offsetX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const offsetY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    const offset = getRelativePoint(event, event.currentTarget);
 
     const nextAnnotation = {
       id: Date.now(),
+      kind: "pin",
       imageId: targetImage.id,
-      offsetX,
-      offsetY,
+      offsetX: offset.x,
+      offsetY: offset.y,
       type: "Observation",
       severity: "Medium",
       note: "",
@@ -632,13 +698,59 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     const imageWidth = linkedImage.width || 220;
     const imageHeight = 138;
 
-    const targetX = imageX + (annotation.offsetX ?? 0.5) * imageWidth;
-    const targetY = imageY + (annotation.offsetY ?? 0.5) * imageHeight;
+    const targetX = imageX + (annotation.offsetX ?? annotation.points?.[0]?.x ?? 0.5) * imageWidth;
+    const targetY = imageY + (annotation.offsetY ?? annotation.points?.[0]?.y ?? 0.5) * imageHeight;
 
     setPan({
       x: -targetX * zoom,
       y: -targetY * zoom,
     });
+  }
+
+  function removeImageFromCanvas(event, imageId) {
+    event.stopPropagation();
+
+    const nextImages = site.images.map((image) =>
+      image.id === imageId
+        ? {
+            ...image,
+            onCanvas: false,
+          }
+        : image
+    );
+
+    onImagesMove(nextImages);
+  }
+
+  function pointString(points = []) {
+    return points.map((point) => `${point.x * 100},${point.y * 100}`).join(" ");
+  }
+
+  function renderFreehandAnnotations(imageId) {
+    const savedDrawings = (site.annotations || []).filter(
+      (annotation) =>
+        annotation.kind === "freehand" &&
+        String(annotation.imageId) === String(imageId)
+    );
+
+    const drawings = draftDrawing && String(draftDrawing.imageId) === String(imageId)
+      ? [...savedDrawings, draftDrawing]
+      : savedDrawings;
+
+    if (drawings.length === 0) return null;
+
+    return (
+      <svg className="freehand-layer" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+        {drawings.map((drawing) => (
+          <polyline
+            key={drawing.id}
+            className={`freehand-path severity-${String(drawing.severity || "Medium").toLowerCase()}`}
+            points={pointString(drawing.points)}
+            onPointerDown={(event) => editAnnotation(event, drawing)}
+          />
+        ))}
+      </svg>
+    );
   }
 
   return (
@@ -658,11 +770,25 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
           <button className="canvas-control" onClick={zoomOut}>−</button>
           <button className="canvas-control" onClick={zoomIn}>+</button>
           <button className="canvas-control" onClick={resetCanvas}>Reset</button>
+
           <button
             className={pinMode ? "canvas-control pin-mode-active" : "canvas-control"}
-            onClick={() => setPinMode((value) => !value)}
+            onClick={() => {
+              setPinMode((value) => !value);
+              setDrawMode(false);
+            }}
           >
             {pinMode ? "Click Image" : "Add Pin"}
+          </button>
+
+          <button
+            className={drawMode ? "canvas-control pin-mode-active" : "canvas-control"}
+            onClick={() => {
+              setDrawMode((value) => !value);
+              setPinMode(false);
+            }}
+          >
+            {drawMode ? "Draw On Image" : "Draw Anomaly"}
           </button>
         </div>
       </div>
@@ -692,9 +818,14 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 left: `${image.x ?? ((index % 3) * 260 - 360)}px`,
                 top: `${image.y ?? (Math.floor(index / 3) * 190 - 130)}px`,
                 width: `${image.width || 220}px`,
-                cursor: pinMode ? "crosshair" : "move",
+                cursor: drawMode || pinMode ? "crosshair" : "move",
               }}
               onPointerDown={(event) => {
+                if (drawMode) {
+                  startDrawing(event, image);
+                  return;
+                }
+
                 if (pinMode) {
                   addAnnotationToTarget(event, image);
                   return;
@@ -702,11 +833,19 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
 
                 startImageDrag(event, image);
               }}
+              onPointerMove={continueDrawing}
+              onPointerUp={finishDrawing}
+              onPointerCancel={finishDrawing}
             >
               <img src={image.url} alt={image.name} draggable="false" />
 
+              {renderFreehandAnnotations(image.id)}
+
               {(site.annotations || [])
-                .filter((annotation) => String(annotation.imageId) === String(image.id))
+                .filter((annotation) =>
+                  (!annotation.kind || annotation.kind === "pin") &&
+                  String(annotation.imageId) === String(image.id)
+                )
                 .map((annotation, idx) => (
                   <div
                     className={`annotation-pin severity-${String(annotation.severity || "Medium").toLowerCase()} ${activeAnnotationId === annotation.id ? "active-annotation-pin" : ""}`}
@@ -722,27 +861,16 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                     <div className="annotation-tooltip">{annotation.note}</div>
                   </div>
                 ))}
+
               <button
                 className="canvas-remove-button"
                 type="button"
                 title="Remove from canvas"
-                onClick={(event) => {
-                  event.stopPropagation();
-
-                  const nextImages = site.images.map((img) =>
-                    img.id === image.id
-                      ? {
-                        ...img,
-                      onCanvas: false,
-                       }
-                      : img
-                  );
-
-                  onImagesMove(nextImages);
-                }}
+                onClick={(event) => removeImageFromCanvas(event, image.id)}
               >
                 ×
               </button>
+
               <button
                 className="canvas-resize-handle"
                 type="button"
@@ -759,9 +887,14 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 left: `${overlayPair?.x ?? 40}px`,
                 top: `${overlayPair?.y ?? 40}px`,
                 width: `${overlayPair?.width ?? 320}px`,
-                cursor: pinMode ? "crosshair" : "move",
+                cursor: drawMode || pinMode ? "crosshair" : "move",
               }}
               onPointerDown={(event) => {
+                if (drawMode) {
+                  startDrawing(event, overlayThermal);
+                  return;
+                }
+
                 if (pinMode) {
                   addAnnotationToTarget(event, overlayThermal);
                   return;
@@ -769,6 +902,9 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
 
                 startOverlayDrag(event);
               }}
+              onPointerMove={continueDrawing}
+              onPointerUp={finishDrawing}
+              onPointerCancel={finishDrawing}
             >
               <img src={overlayRgb.url} alt={overlayRgb.name} draggable="false" />
 
@@ -783,8 +919,13 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 }}
               />
 
+              {renderFreehandAnnotations(overlayThermal.id)}
+
               {(site.annotations || [])
-                .filter((annotation) => String(annotation.imageId) === String(overlayThermal.id))
+                .filter((annotation) =>
+                  (!annotation.kind || annotation.kind === "pin") &&
+                  String(annotation.imageId) === String(overlayThermal.id)
+                )
                 .map((annotation, idx) => (
                   <div
                     className={`annotation-pin severity-${String(annotation.severity || "Medium").toLowerCase()} ${activeAnnotationId === annotation.id ? "active-annotation-pin" : ""}`}
@@ -843,6 +984,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                 onChange={(event) => updateAnnotationDraft("type", event.target.value)}
               >
                 <option>Observation</option>
+                <option>Anomaly</option>
                 <option>Hotspot</option>
                 <option>Crack</option>
                 <option>Damage</option>
@@ -901,12 +1043,15 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
         <div className="annotation-list-header">
           <div>
             <div className="annotation-list-kicker">Inspection Findings</div>
-            <div className="annotation-list-title">{(site.annotations || []).length} Annotation Pins</div>
+            <div className="annotation-list-title">{(site.annotations || []).length} Findings</div>
           </div>
           <button
             className={pinMode ? "annotation-add-button active" : "annotation-add-button"}
             type="button"
-            onClick={() => setPinMode((value) => !value)}
+            onClick={() => {
+              setPinMode((value) => !value);
+              setDrawMode(false);
+            }}
           >
             {pinMode ? "Click Image" : "+ Add Pin"}
           </button>
@@ -914,7 +1059,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
 
         {(site.annotations || []).length === 0 ? (
           <div className="annotation-empty">
-            No inspection findings yet. Click Add Pin, then click an image or overlay to anchor a finding.
+            No inspection findings yet. Use Add Pin or Draw Anomaly to mark roof conditions.
           </div>
         ) : (
           <div className="annotation-list">
@@ -928,12 +1073,12 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                   type="button"
                   onClick={() => focusAnnotation(annotation)}
                   onDoubleClick={(event) => editAnnotation(event, annotation)}
-                  title="Click to jump to pin, double-click to edit"
+                  title="Click to jump to finding, double-click to edit"
                 >
                   <div className="annotation-row-index">{index + 1}</div>
                   <div className="annotation-row-main">
                     <div className="annotation-row-title">
-                      {annotation.type || "Observation"} · {annotation.severity || "Medium"}
+                      {annotation.kind === "freehand" ? "Drawn Area" : "Pin"} · {annotation.type || "Observation"} · {annotation.severity || "Medium"}
                     </div>
                     <div className="annotation-row-note">
                       {annotation.note || "No note entered"}
@@ -953,7 +1098,13 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
         <span>Layer: {layer}</span>
         <span>Zoom: {Math.round(zoom * 100)}%</span>
         <span>Pan: {Math.round(pan.x)}, {Math.round(pan.y)}</span>
-        <span>{pinMode ? "Click an image or overlay to place annotation pin" : "Use Add Pin to annotate"}</span>
+        <span>
+          {drawMode
+            ? "Draw around an anomaly on an image or overlay"
+            : pinMode
+              ? "Click an image or overlay to place annotation pin"
+              : "Use Add Pin or Draw Anomaly to mark findings"}
+        </span>
       </div>
     </section>
   );
