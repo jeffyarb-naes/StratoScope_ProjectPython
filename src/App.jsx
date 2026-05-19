@@ -1,6 +1,7 @@
 import "./index.css";
 import { useEffect, useRef, useState } from "react";
 import SiteModal from "./components/SiteModal";
+import * as exifr from "exifr";
 
 const IMAGE_DB_NAME = "stratosight-image-db";
 const IMAGE_STORE_NAME = "images";
@@ -173,17 +174,28 @@ async function addFiles(fileList) {
 
 if (files.length === 0) return;
     const newImages = await Promise.all(
-  files.map(async (file) => {
-    const id = `${Date.now()}-${Math.random()}`;
+    files.map(async (file) => {
+      const id = `${Date.now()}-${Math.random()}`;
 
-    await saveImageBlob(id, file);
+      await saveImageBlob(id, file);
 
-    return {
+      let gps = null;
+
+      try {
+        gps = await exifr.gps(file);
+      } catch (error) {
+        console.warn("No GPS metadata found:", file.name, error);
+      }
+
+      return {
       id,
       name: file.name,
       type: "RGB",
       url: URL.createObjectURL(file),
       storedLocally: true,
+      gpsLat: gps?.latitude ?? null,
+      gpsLng: gps?.longitude ?? null,
+      gpsAltitude: gps?.altitude ?? null,
       x: Math.random() * 200 - 100,
       y: Math.random() * 200 - 100,
       onCanvas: false,
@@ -324,6 +336,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   const [draftDrawing, setDraftDrawing] = useState(null);
   const [annotationModal, setAnnotationModal] = useState(null);
   const [activeAnnotationId, setActiveAnnotationId] = useState(null);
+  const [gpsScale, setGpsScale] = useState(1);
 
   const canvasImages = site.images.filter((image) => image.onCanvas);
 
@@ -707,6 +720,52 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
     });
   }
 
+function layoutImagesByGps() {
+  const imagesWithGps = site.images.filter(
+    (image) =>
+      image.onCanvas &&
+      typeof image.gpsLat === "number" &&
+      typeof image.gpsLng === "number"
+  );
+
+  if (imagesWithGps.length < 2) {
+    window.alert("Need at least two canvas images with GPS metadata for rough layout.");
+    return;
+  }
+
+  const minLat = Math.min(...imagesWithGps.map((image) => image.gpsLat));
+  const maxLat = Math.max(...imagesWithGps.map((image) => image.gpsLat));
+  const minLng = Math.min(...imagesWithGps.map((image) => image.gpsLng));
+  const maxLng = Math.max(...imagesWithGps.map((image) => image.gpsLng));
+
+  const latRange = maxLat - minLat || 0.000001;
+  const lngRange = maxLng - minLng || 0.000001;
+
+  const layoutWidth = 760 * gpsScale;
+  const layoutHeight = 460 * gpsScale;
+
+  const nextImages = site.images.map((image) => {
+    if (
+      !image.onCanvas ||
+      typeof image.gpsLat !== "number" ||
+      typeof image.gpsLng !== "number"
+    ) {
+      return image;
+    }
+
+    const normalizedX = (image.gpsLng - minLng) / lngRange;
+    const normalizedY = (maxLat - image.gpsLat) / latRange;
+
+    return {
+      ...image,
+      x: normalizedX * layoutWidth - layoutWidth / 2,
+      y: normalizedY * layoutHeight - layoutHeight / 2,
+    };
+  });
+
+  onImagesMove(nextImages);
+}
+
   function removeImageFromCanvas(event, imageId) {
     event.stopPropagation();
 
@@ -770,7 +829,20 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
           <button className="canvas-control" onClick={zoomOut}>−</button>
           <button className="canvas-control" onClick={zoomIn}>+</button>
           <button className="canvas-control" onClick={resetCanvas}>Reset</button>
-
+          <button className="canvas-control" onClick={layoutImagesByGps}>
+            Layout by GPS
+          </button>
+          <label className="gps-scale-control">
+            GPS Scale {gpsScale.toFixed(1)}x
+            <input
+              type="range"
+              min="0.3"
+              max="2.5"
+              step="0.1"
+              value={gpsScale}
+              onChange={(event) => setGpsScale(Number(event.target.value))}
+            />
+          </label>
           <button
             className={pinMode ? "canvas-control pin-mode-active" : "canvas-control"}
             onClick={() => {

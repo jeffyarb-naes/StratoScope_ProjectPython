@@ -643,6 +643,23 @@ button {
   box-shadow: 0 18px 42px rgba(20,121,255,0.18);
 }
 
+.gps-scale-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+.gps-scale-control input {
+  width: 90px;
+}
+
 .canvas-actions {
   display: flex;
   gap: 8px;
