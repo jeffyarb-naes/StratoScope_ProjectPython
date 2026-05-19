@@ -1600,7 +1600,7 @@ export default function App() {
             <h1 className="hero-title">StratoSight Scope Inspection Workspace</h1>
             <p className="hero-copy">
               Lightweight site setup, RGB and thermal upload, image review, and canvas-based inspection workflow.
-              No AI detection, no predictive analytics, no ReliaVue logic.
+              No AI detection, no predictive analytics, no stitching.
             </p>
           </section>
 
