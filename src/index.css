@@ -696,6 +696,28 @@ button {
   display: block;
 }
 
+.canvas-remove-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+
+  width: 24px;
+  height: 24px;
+
+  border: none;
+  border-radius: 50%;
+
+  background: rgba(0,0,0,.75);
+  color: white;
+
+  cursor: pointer;
+
+  z-index: 50;
+}
+
+.canvas-remove-button:hover {
+  background: #c43d3d;
+}
 .canvas-image-meta {
   padding: 9px 10px;
   display: flex;

@@ -722,7 +722,27 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
                     <div className="annotation-tooltip">{annotation.note}</div>
                   </div>
                 ))}
+              <button
+                className="canvas-remove-button"
+                type="button"
+                title="Remove from canvas"
+                onClick={(event) => {
+                  event.stopPropagation();
 
+                  const nextImages = site.images.map((img) =>
+                    img.id === image.id
+                      ? {
+                        ...img,
+                      onCanvas: false,
+                       }
+                      : img
+                  );
+
+                  onImagesMove(nextImages);
+                }}
+              >
+                ×
+              </button>
               <button
                 className="canvas-resize-handle"
                 type="button"
