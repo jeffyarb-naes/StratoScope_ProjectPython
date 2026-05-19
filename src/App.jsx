@@ -190,7 +190,9 @@ if (files.length === 0) return;
       return {
       id,
       name: file.name,
-      type: "RGB",
+      type: /_T(?=\.[^.]+$)/i.test(file.name)
+        ? "Thermal"
+        : "RGB",
       url: URL.createObjectURL(file),
       storedLocally: true,
       gpsLat: gps?.latitude ?? null,
