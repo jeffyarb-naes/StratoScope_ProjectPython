@@ -30,8 +30,9 @@ button {
 
 .app-shell {
   min-height: 100vh;
+  width: 100%;
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   background: var(--app-bg);
 }
 
@@ -88,6 +89,8 @@ button {
 
 .main {
   min-width: 0;
+  width: 100%;
+  max-width: none;
 }
 
 .topbar {
@@ -123,7 +126,9 @@ button {
 }
 
 .content {
-  padding: 34px;
+  width: 100%;
+  max-width: none;
+  padding: 28px 36px;
 }
 
 .hero {
@@ -157,11 +162,22 @@ button {
 }
 
 .workspace-grid {
+  width: 100%;
   margin-top: 24px;
+
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 430px;
-  gap: 24px;
+
+  grid-template-columns:
+    minmax(0, 1fr)
+    460px;
+
+  gap: 28px;
+
   align-items: start;
+}
+
+.workspace-area {
+  width: 100%;
 }
 
 .stack {
@@ -697,7 +713,7 @@ button {
 
 .canvas-stage {
   margin-top: 22px;
-  height: 420px;
+  height: 760px;
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid var(--border-soft);
@@ -1814,6 +1830,75 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.report-canvas-snapshot {
+  margin-top: 24px;
+  margin-bottom: 26px;
+}
+
+.report-snapshot-stage {
+  position: relative;
+  width: 100%;
+  max-width: 1100px;
+  height: 620px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  background:
+    linear-gradient(rgba(20,121,255,0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20,121,255,0.055) 1px, transparent 1px),
+    #eaf2ff;
+  background-size: 28px 28px;
+}
+
+.report-snapshot-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.72);
+  transform-origin: center center;
+}
+
+.report-snapshot-image-card {
+  position: absolute;
+}
+
+.report-snapshot-image-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.report-snapshot-drawing-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.report-snapshot-polygon {
+  fill: rgba(255, 180, 0, 0.18);
+  stroke: #ffb000;
+  stroke-width: 1.2;
+}
+
+.report-snapshot-pin {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #f59e0b;
+  color: white;
+  border: 2px solid white;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
+  z-index: 50;
+}
 
 .report-preview-panel {
   margin-top: 18px;
@@ -1931,13 +2016,24 @@ button {
   overflow: hidden;
 }
 
-.report-findings-head,
 .report-findings-row {
   display: grid;
-  grid-template-columns: 42px 1fr 1fr 1.5fr 2.2fr;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 12px;
+
+  grid-template-columns:
+    60px
+    120px
+    120px
+    1fr;
+
+  gap: 16px;
+
+  padding: 14px 16px;
+
+  border-bottom: 1px solid var(--border-soft);
+
+  align-items: start;
+
+  page-break-inside: avoid;
 }
 
 .report-findings-head {
@@ -2051,4 +2147,42 @@ button {
   .report-print-date {
     display: block;
   }
+}
+
+@media print {
+
+  .report-findings-table {
+    width: 100%;
+  }
+
+  .report-findings-row {
+    display: grid !important;
+
+    grid-template-columns:
+      60px
+      120px
+      120px
+      1fr !important;
+
+    gap: 12px;
+
+    page-break-inside: avoid;
+
+    break-inside: avoid;
+  }
+
+  .report-findings-row span {
+
+    display: block !important;
+
+    white-space: normal !important;
+
+    overflow: visible !important;
+
+    text-overflow: unset !important;
+
+    word-break: break-word;
+
+  }
+
 }

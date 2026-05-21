@@ -45,7 +45,7 @@ async function loadImageBlob(imageId) {
   });
 }
 
-function Sidebar() {
+function Sidebar({ activeSection, setActiveSection }) {
   return (
     <aside className="sidebar">
       <div className="brand-kicker">NAES</div>
@@ -53,10 +53,35 @@ function Sidebar() {
       <div className="brand-subtitle">RGB + Thermal inspection workspace</div>
 
       <nav className="nav">
-        <button className="nav-button active">Sites</button>
-        <button className="nav-button">Images</button>
-        <button className="nav-button">Canvas</button>
-        <button className="nav-button">Reports</button>
+        <button
+          className={`nav-button ${
+            activeSection === "Dashboard" ? "active" : ""
+          }`}
+          onClick={() => setActiveSection("Dashboard")}
+        >
+          Dashboard
+        </button>
+
+        <button
+          className={`nav-button ${activeSection === "Images" ? "active" : ""}`}
+          onClick={() => setActiveSection("Images")}
+        >
+          Images
+        </button>
+
+        <button
+          className={`nav-button ${activeSection === "Canvas" ? "active" : ""}`}
+          onClick={() => setActiveSection("Canvas")}
+        >
+          Canvas
+        </button>
+
+        <button
+          className={`nav-button ${activeSection === "Reports" ? "active" : ""}`}
+          onClick={() => setActiveSection("Reports")}
+        >
+          Reports
+        </button>
       </nav>
     </aside>
   );
@@ -255,7 +280,7 @@ onImagesChange([...site.images, ...newImages]);
         onDrop={handleDrop}
       >
         <div className="upload-title">Upload RGB / Thermal Images</div>
-        <div className="upload-sub">Click to select multiple image files from your Mac.</div>
+        <div className="upload-sub">Drag and Drop or Click to select multiple image files.</div>
       </div>
 
       <input
@@ -342,7 +367,7 @@ function CanvasView({ site, onImagesMove, onAnnotationsChange, overlayPair, setO
   const [gpsXScale, setGpsXScale] = useState(1);
   const [thermalOpacity, setThermalOpacity] = useState(0.55);
   const canvasImages = site.images.filter((image) => image.onCanvas);
-
+  
   const visibleImages = canvasImages.filter((image) => {
     if (layer === "All") return true;
     return image.type === layer;
@@ -1441,7 +1466,84 @@ function ImagePreviewModal({ image, onClose }) {
     </div>
   );
 }
+function ReportCanvasSnapshot({ site }) {
+  const canvasImages = site.images.filter((image) => image.onCanvas);
+  const annotations = site.annotations || [];
 
+  if (canvasImages.length === 0) {
+    return <div className="report-empty">No canvas snapshot available. Add images to the canvas first.</div>;
+  }
+
+  function pointString(points = []) {
+    return points.map((point) => `${point.x * 100},${point.y * 100}`).join(" ");
+  }
+
+  return (
+    <div className="report-canvas-snapshot">
+      <div className="report-section-title">Canvas Snapshot</div>
+
+      <div className="report-snapshot-stage">
+        <div className="report-snapshot-layer">
+          {canvasImages.map((image) => (
+            <div
+              className="report-snapshot-image-card"
+              key={image.id}
+              style={{
+                left: `${image.x ?? 0}px`,
+                top: `${image.y ?? 0}px`,
+                width: `${image.width || 220}px`,
+                zIndex: image.type === "Thermal" ? 20 : 10,
+              }}
+            >
+              <img
+                src={image.url}
+                alt={image.name}
+                style={{
+                  opacity: image.type === "Thermal" ? 0.55 : 1,
+                }}
+              />
+
+              <svg className="report-snapshot-drawing-layer" viewBox="0 0 100 100" preserveAspectRatio="none">
+                {annotations
+                  .filter(
+                    (annotation) =>
+                      annotation.kind === "freehand" &&
+                      String(annotation.imageId) === String(image.id)
+                  )
+                  .map((annotation) => (
+                    <polygon
+                      key={annotation.id}
+                      className="report-snapshot-polygon"
+                      points={pointString(annotation.points)}
+                    />
+                  ))}
+              </svg>
+
+              {annotations
+                .filter(
+                  (annotation) =>
+                    (!annotation.kind || annotation.kind === "pin") &&
+                    String(annotation.imageId) === String(image.id)
+                )
+                .map((annotation, index) => (
+                  <div
+                    key={annotation.id}
+                    className="report-snapshot-pin"
+                    style={{
+                      left: `${(annotation.offsetX ?? 0.5) * 100}%`,
+                      top: `${(annotation.offsetY ?? 0.5) * 100}%`,
+                    }}
+                  >
+                    {index + 1}
+                  </div>
+                ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 export default function App() {
   const [sites, setSites] = useState(() => {
     const saved = localStorage.getItem("stratosight-sites-v1");
@@ -1478,6 +1580,7 @@ export default function App() {
   const [overlayPair, setOverlayPair] = useState(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState("Dashboard");
 
   useEffect(() => {
   async function restoreStoredImages() {
@@ -1586,7 +1689,10 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar
+        activeSection={activeSection}
+        setActiveSection={setActiveSection}
+      />
 
       <main className="main">
         <Topbar onCreateSite={() => {
@@ -1604,16 +1710,133 @@ export default function App() {
             </p>
           </section>
 
-          <div className="workspace-grid">
-            <div className="stack">
-              <SiteList
-                sites={sites}
-                activeSiteId={activeSiteId}
-                setActiveSiteId={setActiveSiteId}
-                onEditSite={openEditSite}
-                onDeleteSite={deleteSite}
-              />
+          <div className="workspace-area">
+            {activeSection === "Dashboard" && (
+              <div className="workspace-grid">
 
+                <div className="stack">
+
+                  <SiteList
+                    sites={sites}
+                    activeSiteId={activeSiteId}
+                    setActiveSiteId={setActiveSiteId}
+                    onEditSite={openEditSite}
+                    onDeleteSite={deleteSite}
+                  />
+
+                  <CanvasView
+                    site={activeSite}
+                    onImagesMove={updateActiveSiteImages}
+                    onAnnotationsChange={updateActiveSiteAnnotations}
+                    overlayPair={overlayPair}
+                    setOverlayPair={setOverlayPair}
+                    onOpenLargeCanvas={() => setCanvasOpen(true)}
+                  />
+
+                </div>
+
+                <div className="stack">
+
+                  <ImageGallery
+                    site={activeSite}
+                    onImagesChange={updateActiveSiteImages}
+                    onPreviewImage={setPreviewImage}
+                  />
+
+                  <OverlayPanel
+                    site={activeSite}
+                    overlayPair={overlayPair}
+                    setOverlayPair={setOverlayPair}
+                  />
+
+                  <SideBySideComparison
+                    site={activeSite}
+                    overlayPair={overlayPair}
+                    onOpenComparison={() => setComparisonOpen(true)}
+                  />
+
+                  <section className="report-preview-panel">
+
+                    <div className="report-preview-header">
+
+                      <div>
+                        <div className="report-preview-kicker">
+                          Report Preview
+                        </div>
+
+                        <h2 className="report-preview-title">
+                          StratoSight - Scope Inspection Report
+                        </h2>
+
+                        <p className="report-preview-copy">
+                          {activeSite.location}
+                        </p>
+
+                      </div>
+
+                    </div>
+
+                    <div className="report-section-title">
+                      Findings
+                    </div>
+
+                    {(activeSite.annotations || []).length === 0 ? (
+                      <div className="report-empty">
+                        No findings added yet.
+                      </div>
+                    ) : (
+                      <div className="report-findings-table">
+
+                        {(activeSite.annotations || []).map(
+                          (annotation, index) => (
+                            <div
+                              className="report-findings-row"
+                              key={annotation.id}
+                            >
+                              <span>{index + 1}</span>
+                              <span>{annotation.type}</span>
+                              <span>{annotation.severity}</span>
+                            </div>
+                          )
+                        )}
+
+                      </div>
+                    )}
+
+                  </section>
+
+                </div>
+
+              </div>
+            )}
+
+            {activeSection === "Images" && (
+              <div className="workspace-grid">
+                <div>
+                  <ImageGallery
+                    site={activeSite}
+                    onImagesChange={updateActiveSiteImages}
+                    onPreviewImage={setPreviewImage}
+                  />
+                </div>
+
+                <div>
+                  <OverlayPanel
+                    site={activeSite}
+                    overlayPair={overlayPair}
+                    setOverlayPair={setOverlayPair}
+                  />
+
+                  <SideBySideComparison
+                    site={activeSite}
+                    overlayPair={overlayPair}
+                    onOpenComparison={() => setComparisonOpen(true)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {activeSection === "Canvas" && (
               <CanvasView
                 site={activeSite}
                 onImagesMove={updateActiveSiteImages}
@@ -1622,28 +1845,9 @@ export default function App() {
                 setOverlayPair={setOverlayPair}
                 onOpenLargeCanvas={() => setCanvasOpen(true)}
               />
-            </div>
+            )}
 
-            <div>
-              <ImageGallery
-                site={activeSite}
-                onImagesChange={updateActiveSiteImages}
-                onPreviewImage={setPreviewImage}
-              />
-
-              <OverlayPanel
-                site={activeSite}
-                overlayPair={overlayPair}
-                setOverlayPair={setOverlayPair}
-              />
-
-              <SideBySideComparison
-                site={activeSite}
-                overlayPair={overlayPair}
-                onOpenComparison={() => setComparisonOpen(true)}
-              />
-
-              {/* REPORT PREVIEW INLINE SAFE */}
+            {activeSection === "Reports" && (
               <section className="report-preview-panel">
                 <div className="report-preview-header">
                   <div>
@@ -1656,7 +1860,7 @@ export default function App() {
                     Print / Save PDF
                   </button>
                 </div>
-
+                <ReportCanvasSnapshot site={activeSite} />
                 <div className="report-section-title">Findings</div>
 
                 {(activeSite.annotations || []).length === 0 ? (
@@ -1674,7 +1878,7 @@ export default function App() {
                   </div>
                 )}
               </section>
-            </div>
+            )}
           </div>
         </div>
       </main>
